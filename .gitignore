@@ -9,3 +9,4 @@ app/.flutter-plugins-dependencies
 app/.metadata
 app/pubspec.lock
 app/*.iml
+tests/captures/

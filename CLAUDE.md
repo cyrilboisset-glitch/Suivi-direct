@@ -61,15 +61,47 @@ seulement si on connaît son identifiant ; liste des canaux impossible.
 GPS toutes les 10 s ; positions > 50 m de précision ignorées ; arrêt auto
 après 16 h ; page : « pas de signal » après 2 min.
 
-## État
+## État au 3 nov. 2026 (fin de la première session)
 
-- Page de suivi : testée (navigateur à la taille d'un téléphone, flux
-  simulé : en direct, signal perdu, terminé, vide, lien invalide, lien
-  incomplet).
-- Appli : écrite, **non testée sur téléphone**. Ni Flutter ni Firebase ne
-  sont joignables depuis l'environnement de Claude : compilation et
-  essais se font via GitHub et le téléphone de Cyril.
-- Règles : non testées (pas d'émulateur Firebase disponible).
+- **Appli : version 1 compilée avec succès** par GitHub Actions (toutes
+  les étapes vertes, y compris `flutter analyze`), publiée en *Release*
+  `apk-1` (APK de 50,9 Mo). Lien de téléchargement stable :
+  https://github.com/cyrilboisset-glitch/Suivi-direct/releases/latest/download/suivi-direct.apk
+- **Pas encore essayée sur le téléphone.** Cyril était en train de
+  l'installer. Étapes qu'on lui a données : télécharger l'APK dans Chrome,
+  autoriser l'installation depuis Chrome, « Installer quand même » si
+  Play Protect avertit ; dans les réglages de l'appli : batterie → Aucune
+  restriction, démarrage automatique, notifications autorisées ; premier
+  essai chez lui : Démarrer → autoriser la position exacte → Copier le
+  lien → l'ouvrir sur son PC → la page doit afficher « En direct ».
+- **À confirmer avec Cyril** (réglages qu'il devait faire, non vérifiés) :
+  1. règles collées et publiées dans la console Firebase (onglet Règles) ;
+  2. connexion **Anonyme** activée (Sécurité → Authentication → Mode de
+     connexion) — sinon l'appli affiche « Connexion à Firebase refusée » ;
+  3. GitHub Pages réglé sur `main` + dossier **`/docs`** — sinon la page
+     ne s'affiche pas.
+- Page de suivi : testée (`node tests/test-page.cjs`, flux simulé : en
+  direct, signal perdu, terminé, vide, lien invalide, lien incomplet).
+- Règles : non testées (pas d'émulateur Firebase joignable).
+- Ni Flutter ni Firebase ne sont joignables depuis l'environnement de
+  Claude (seuls npm, pip et GitHub le sont) : on compile via GitHub
+  Actions et on suit le résultat par l'API GitHub publique
+  (`/repos/cyrilboisset-glitch/Suivi-direct/actions/runs`, sans
+  connexion, 60 requêtes/heure ; en cas d'échec, lire les annotations
+  du check-run).
+
+## Prochaines étapes
+
+1. Premier essai chez Cyril (voir ci-dessus), corriger ce qui coince.
+2. Essai sur une vraie sortie, écran éteint, téléphone en poche :
+   vérifier que HyperOS ne coupe pas l'envoi (sinon : réglages batterie,
+   verrouiller l'appli dans les applis récentes).
+3. Envoyer le lien à sa femme.
+4. Plus tard : fusion dans Vélo Coach.
+
+Idée non retenue pour l'instant : le partage de position de Google Maps
+(gratuit, marche écran éteint) a été proposé comme solution immédiate en
+attendant l'appli.
 
 ## Méthode de travail (demandée par Cyril)
 
@@ -82,3 +114,10 @@ Identifiants et commentaires en français (sans accents dans les
 identifiants), textes affichés en français correct, unités dans les noms
 (`distanceM`, `dureeMaxSuivi`). Valeurs choisies par Claude marquées
 `[CHOIX]`.
+
+Avant de dire que c'est fait : `node tests/test-page.cjs` (page) et une
+compilation GitHub Actions verte (appli). Changer `version:` dans
+`app/pubspec.yaml` à chaque nouvelle version de l'appli.
+
+Projet voisin : **New-strava** (« Mes sorties », remplacement de Strava
+à partir des sorties du compteur iGPSport BiNavi), dépôt séparé.
