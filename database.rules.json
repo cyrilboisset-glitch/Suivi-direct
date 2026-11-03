@@ -1,0 +1,35 @@
+{
+  "rules": {
+    "suivis": {
+      "$canal": {
+        ".read": "$canal.length >= 20",
+        ".write": "auth != null && ((!data.exists() && newData.child('proprietaire').val() === auth.uid) || (data.child('proprietaire').val() === auth.uid && (!newData.exists() || newData.child('proprietaire').val() === auth.uid)))",
+        ".validate": "$canal.length >= 20 && $canal.length <= 40 && newData.hasChildren(['proprietaire', 'debut'])",
+        "proprietaire": { ".validate": "newData.isString()" },
+        "debut": { ".validate": "newData.isNumber()" },
+        "fin": { ".validate": "newData.isNumber()" },
+        "maj": { ".validate": "newData.isNumber()" },
+        "distanceM": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "dernier": {
+          ".validate": "newData.hasChildren(['la', 'lo', 't'])",
+          "la": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+          "lo": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "t": { ".validate": "newData.isNumber()" },
+          "v": { ".validate": "newData.isNumber()" },
+          "p": { ".validate": "newData.isNumber()" },
+          "al": { ".validate": "newData.isNumber()" },
+          "$autre": { ".validate": false }
+        },
+        "points": {
+          "$t": {
+            ".validate": "$t.length <= 13 && newData.hasChildren(['la', 'lo'])",
+            "la": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+            "lo": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+            "$autre": { ".validate": false }
+          }
+        },
+        "$autre": { ".validate": false }
+      }
+    }
+  }
+}

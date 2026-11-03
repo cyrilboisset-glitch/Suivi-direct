@@ -1,0 +1,17 @@
+name: suivi_direct
+description: Partage de la position en direct pendant les sorties vélo.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.7.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  geolocator: ^14.0.2
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+
+flutter:
+  uses-material-design: true
