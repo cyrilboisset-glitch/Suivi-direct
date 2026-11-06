@@ -3,6 +3,11 @@
 Partager sa position en direct pendant une sortie vélo, pour être suivi
 sur une carte depuis un autre téléphone.
 
+> **L'appli Android a rejoint Vélo Coach** (dépôt Velo-coach, qui
+> s'installe par-dessus et garde le même lien) :
+> https://github.com/cyrilboisset-glitch/Velo-coach/releases/latest/download/velo-coach.apk
+> Ce dépôt garde la page de suivi et les règles de la base.
+
 ```
 Appli Android (GPS en arrière-plan, écran éteint)
         │  une position toutes les 10 s

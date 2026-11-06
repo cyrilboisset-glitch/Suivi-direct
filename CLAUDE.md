@@ -2,6 +2,16 @@
 
 Contexte pour reprendre le projet. Tout le projet est en français.
 
+## ⚠ Fusion dans Vélo Coach (6 nov. 2026)
+
+L'appli Android est désormais dans le dépôt **Velo-coach** (`app/`),
+qui reprend ce code (Firebase REST, lien permanent) avec le **même
+identifiant Android et la même clé de signature** : l'APK Vélo Coach
+s'installe par-dessus Suivi direct et garde le même lien de suivi.
+**Ce dépôt garde la page de suivi** (`docs/`, GitHub Pages) et les
+règles de la base (`database.rules.json`). Le dossier `app/` d'ici
+n'est plus mis à jour.
+
 ## Projet
 
 Suivi en direct (live tracking) des sorties vélo de Cyril, pour que sa
