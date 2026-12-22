@@ -35,8 +35,19 @@ clé dans `~/.android` ne suffisait pas) : pour passer à la 0.2.0, il faut
 désinstaller puis installer, et le lien change. Depuis, `preparer_android.py`
 branche la clé fixe dans Gradle et la CI la vérifie.
 
+**Mises à jour** (demande de Cyril : « facilement mise à jour ») : chaque
+push sur `main` qui touche `app/` publie `apk-<n>`, n = numéro de
+compilation, utilisé aussi comme version Android (`--build-number` et
+`NUMERO_BUILD`). L'appli (`maj.dart`) compare avec la redirection de
+`releases/latest` et propose de télécharger. **Ne pas renommer
+`.github/workflows/apk.yml`** (la numérotation repartirait de 1, et Android
+refuserait l'installation). APK en arm64 seulement (Xiaomi 14T).
+La clé de signature est dans un dépôt public : maintenant que l'appli peut
+envoyer des SMS, ne l'installer que depuis ces « Releases ».
+
 Code : `alerte.dart`, `chute.dart`, `activite.dart`, `ecran_camera.dart`,
-`natif.dart` + `ci/MainActivity.kt` (SMS, appel, sonnerie).
+`maj.dart`, `natif.dart` + `ci/MainActivity.kt` (SMS, appel, sonnerie,
+navigateur).
 
 Tests (tous passés le 22 déc.) :
 - `flutter test` dans `app/` (logique, écrans ; `CAPTURES=1 … --update-goldens`

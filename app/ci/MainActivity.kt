@@ -48,6 +48,10 @@ class MainActivity : FlutterActivity() {
                         resultat,
                     )
                     "appeler" -> lancer(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", numero, null)), resultat)
+                    "ouvrirLien" -> lancer(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(appel.argument<String>("url") ?: "")),
+                        resultat,
+                    )
                     "sonner" -> { sonner(); resultat.success(null) }
                     "silence" -> { silence(); resultat.success(null) }
                     "finAlerte" -> { montrerSurVerrou(false); resultat.success(null) }

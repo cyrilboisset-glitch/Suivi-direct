@@ -13,6 +13,7 @@ import 'activite.dart';
 import 'alerte.dart';
 import 'config.dart';
 import 'ecran_camera.dart';
+import 'maj.dart';
 import 'suivi.dart';
 
 const Color _fond = Color(0xFF0E1014);
@@ -27,7 +28,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   final suivi = Suivi(prefs);
-  runApp(AppliSuivi(suivi: suivi, alerte: Alerte(prefs, suivi)));
+  final maj = MiseAJour();
+  unawaited(maj.verifier());
+  runApp(AppliSuivi(suivi: suivi, alerte: Alerte(prefs, suivi), maj: maj));
 }
 
 ThemeData themeSuivi() => ThemeData(
@@ -38,31 +41,33 @@ ThemeData themeSuivi() => ThemeData(
     );
 
 class AppliSuivi extends StatelessWidget {
-  const AppliSuivi({super.key, required this.suivi, required this.alerte});
+  const AppliSuivi({super.key, required this.suivi, required this.alerte, required this.maj});
 
   final Suivi suivi;
   final Alerte alerte;
+  final MiseAJour maj;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Suivi direct',
         debugShowCheckedModeBanner: false,
         theme: themeSuivi(),
-        home: EcranSuivi(suivi: suivi, alerte: alerte),
+        home: EcranSuivi(suivi: suivi, alerte: alerte, maj: maj),
       );
 }
 
 class EcranSuivi extends StatefulWidget {
-  const EcranSuivi({super.key, required this.suivi, required this.alerte});
+  const EcranSuivi({super.key, required this.suivi, required this.alerte, required this.maj});
 
   final Suivi suivi;
   final Alerte alerte;
+  final MiseAJour maj;
 
   @override
   State<EcranSuivi> createState() => _EcranSuiviState();
 }
 
-class _EcranSuiviState extends State<EcranSuivi> {
+class _EcranSuiviState extends State<EcranSuivi> with WidgetsBindingObserver {
   Timer? _horloge;
   bool _enAlerte = false;
 
@@ -74,6 +79,8 @@ class _EcranSuiviState extends State<EcranSuivi> {
     super.initState();
     s.addListener(_rafraichir);
     a.addListener(_rafraichir);
+    widget.maj.addListener(_rafraichir);
+    WidgetsBinding.instance.addObserver(this);
     _horloge = Timer.periodic(const Duration(seconds: 1), (_) => _rafraichir());
   }
 
@@ -81,8 +88,15 @@ class _EcranSuiviState extends State<EcranSuivi> {
   void dispose() {
     s.removeListener(_rafraichir);
     a.removeListener(_rafraichir);
+    widget.maj.removeListener(_rafraichir);
+    WidgetsBinding.instance.removeObserver(this);
     _horloge?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(widget.maj.verifier());
   }
 
   void _rafraichir() {
@@ -133,6 +147,19 @@ class _EcranSuiviState extends State<EcranSuivi> {
   Future<void> _demarrer() async {
     await a.preparerDepart();
     await s.demarrer();
+  }
+
+  Future<void> _mettreAJour() async {
+    try {
+      await widget.maj.telecharger();
+    } catch (e) {
+      if (mounted) _message("Impossible d'ouvrir le navigateur : $e");
+    }
+  }
+
+  Future<void> _verifierVersion() async {
+    final resultat = await widget.maj.verifier(forcee: true);
+    if (mounted) _message(resultat);
   }
 
   // ---- Messages, photos, vidéos -----------------------------------------------
@@ -318,6 +345,10 @@ class _EcranSuiviState extends State<EcranSuivi> {
     return [
       const Text('Suivi en direct', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
       const SizedBox(height: 16),
+      if (widget.maj.disponible) ...[
+        _CarteMiseAJour(onTap: _mettreAJour),
+        const SizedBox(height: 16),
+      ],
       const _Titre('Que fais-tu ?'),
       for (final activite in Activite.values)
         Padding(
@@ -391,9 +422,56 @@ class _EcranSuiviState extends State<EcranSuivi> {
         ),
       ),
       const SizedBox(height: 16),
-      const Center(child: Text('Version $versionAppli', style: TextStyle(color: _texte2, fontSize: 12))),
+      Center(
+        child: Text(
+          'Version $versionAppli${widget.maj.numeroInstalle > 0 ? ' (n° ${widget.maj.numeroInstalle})' : ''}',
+          style: const TextStyle(color: _texte2, fontSize: 12),
+        ),
+      ),
+      Center(child: TextButton(onPressed: _verifierVersion, child: const Text('Vérifier les mises à jour'))),
     ];
   }
+}
+
+// ==========================================================================
+// Nouvelle version
+// ==========================================================================
+
+class _CarteMiseAJour extends StatelessWidget {
+  const _CarteMiseAJour({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _accent, width: 2),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Nouvelle version disponible', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            const Text(
+              'Le fichier se télécharge : touche « Ouvrir », puis « Mettre à jour ». '
+              'Tes réglages et ton lien sont gardés.',
+              style: TextStyle(color: _texte2),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onTap,
+                icon: const Icon(Icons.system_update),
+                label: const Text('Mettre à jour'),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 // ==========================================================================

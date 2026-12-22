@@ -25,6 +25,9 @@ class Natif {
   /// Ouvre le téléphone avec le numéro composé.
   Future<void> appeler(String numero) => _canal.invokeMethod<void>('appeler', {'numero': numero});
 
+  /// Ouvre une adresse dans le navigateur.
+  Future<void> ouvrirLien(String url) => _canal.invokeMethod<void>('ouvrirLien', {'url': url});
+
   /// Sonnerie d'alarme et vibreur, jusqu'à [silence].
   Future<void> sonner() => _canal.invokeMethod<void>('sonner');
 

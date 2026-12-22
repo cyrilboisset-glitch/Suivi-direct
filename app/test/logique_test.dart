@@ -1,10 +1,13 @@
 // Détection de chute, texte du SMS et déroulement d'une alerte, sans téléphone.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:suivi_direct/activite.dart';
 import 'package:suivi_direct/alerte.dart';
 import 'package:suivi_direct/chute.dart';
+import 'package:suivi_direct/maj.dart';
 
 import 'faux.dart';
 
@@ -43,6 +46,31 @@ void main() {
     test('secousse trop faible', () {
       final d = DetecteurChute()..ajouter(t: t0, x: 0, y: 0, z: 30);
       expect(rejouer(d, t0.add(const Duration(milliseconds: 100)), 25, immobile), isFalse);
+    });
+  });
+
+  group('mise à jour', () {
+    Future<MiseAJour> verifiee(http.Client client, {int installe = 7}) async {
+      final maj = MiseAJour(client: client, numeroInstalle: installe);
+      await maj.verifier();
+      return maj;
+    }
+
+    test('plus récente, identique, plus ancienne', () async {
+      expect((await verifiee(fauxGitHub(8))).disponible, isTrue);
+      expect((await verifiee(fauxGitHub(7))).disponible, isFalse);
+      expect((await verifiee(fauxGitHub(6))).disponible, isFalse);
+    });
+    test('appli compilée à la main : rien n\'est proposé', () async {
+      expect((await verifiee(fauxGitHub(8), installe: 0)).disponible, isFalse);
+    });
+    test('sans réseau ou réponse inattendue : rien, et on le dit', () async {
+      final panne = MockClient((r) async => throw http.ClientException('pas de réseau'));
+      final maj = MiseAJour(client: panne, numeroInstalle: 7);
+      expect(await maj.verifier(forcee: true), contains('Impossible'));
+      expect(maj.disponible, isFalse);
+      final page = MockClient((r) async => http.Response('', 200));
+      expect((await verifiee(page)).disponible, isFalse);
     });
   });
 

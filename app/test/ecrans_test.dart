@@ -10,6 +10,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:suivi_direct/alerte.dart';
 import 'package:suivi_direct/main.dart';
+import 'package:suivi_direct/maj.dart';
 
 import 'faux.dart';
 
@@ -19,7 +20,7 @@ late FauxNatif natif;
 late FauxSuivi suivi;
 late Alerte alerte;
 
-Future<void> ouvrir(WidgetTester tester, {bool actif = false, double hauteur = 2400}) async {
+Future<void> ouvrir(WidgetTester tester, {bool actif = false, double hauteur = 2400, int publie = 7}) async {
   tester.view.physicalSize = Size(1080, hauteur);
   tester.view.devicePixelRatio = 2.625;
   addTearDown(tester.view.reset);
@@ -29,7 +30,9 @@ Future<void> ouvrir(WidgetTester tester, {bool actif = false, double hauteur = 2
   suivi = FauxSuivi(prefs);
   alerte = Alerte(prefs, suivi, natif: natif, accelerometre: () => const Stream<AccelerometerEvent>.empty());
   if (actif) suivi.simulerActif();
-  await tester.pumpWidget(AppliSuivi(suivi: suivi, alerte: alerte));
+  final maj = MiseAJour(client: fauxGitHub(publie), numeroInstalle: 7, natif: natif);
+  await maj.verifier();
+  await tester.pumpWidget(AppliSuivi(suivi: suivi, alerte: alerte, maj: maj));
   await tester.pump();
 }
 
@@ -54,6 +57,18 @@ void main() {
           ..addFont(lire('Roboto-Bold.ttf')))
         .load();
     await (FontLoader('MaterialIcons')..addFont(lire('MaterialIcons-Regular.otf'))).load();
+  });
+
+  testWidgets('mise à jour proposée seulement si une version plus récente existe', (tester) async {
+    await ouvrir(tester);
+    expect(find.text('Mettre à jour'), findsNothing);
+    await fermer(tester);
+
+    await ouvrir(tester, publie: 8);
+    await capture(tester, 'maj');
+    await tester.tap(find.text('Mettre à jour'));
+    expect(natif.liens.single, endsWith('/releases/latest/download/suivi-direct.apk'));
+    await fermer(tester);
   });
 
   testWidgets('avant la sortie : les trois activités', (tester) async {

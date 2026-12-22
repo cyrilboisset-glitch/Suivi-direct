@@ -20,6 +20,16 @@ const Duration delaiReseau = Duration(seconds: 20);
 /// Numéro affiché dans l'appli : le même que `version:` dans pubspec.yaml.
 const String versionAppli = '0.2.0';
 
+// ---- Mise à jour -------------------------------------------------------------
+
+/// Numéro de compilation, donné par la CI (0 si compilée à la main).
+const int numeroBuild = int.fromEnvironment('NUMERO_BUILD');
+
+const String urlDerniereVersion = 'https://github.com/cyrilboisset-glitch/Suivi-direct/releases/latest';
+const String urlApk = '$urlDerniereVersion/download/suivi-direct.apk';
+
+const Duration intervalleVerification = Duration(hours: 1);
+
 // ---- Messages, photos, vidéos -----------------------------------------------
 
 /// Photos de la galerie : réduites à cette largeur et cette qualité. [CHOIX]

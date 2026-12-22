@@ -40,6 +40,14 @@ Page de suivi : https://cyrilboisset-glitch.github.io/Suivi-direct/?c=<lien>
    paramètres restreints*, puis Autorisations → SMS.
 6. **Copier le lien** et l'envoyer. Le lien ne change pas d'une sortie à l'autre.
 
+## Mettre à jour
+
+L'appli vérifie au lancement s'il existe une version plus récente et affiche
+**Mettre à jour** (bouton « Vérifier les mises à jour » en bas de l'écran).
+Toucher ce bouton, puis *Ouvrir* le fichier téléchargé, puis *Mettre à jour*.
+Le lien de suivi et les réglages sont gardés. Si les règles de la base ont
+changé, les publier d'abord (étape 1).
+
 ## Pendant une sortie
 
 Choisir l'activité, *Démarrer le suivi* au départ, *Arrêter le suivi* à

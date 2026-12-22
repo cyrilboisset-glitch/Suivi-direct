@@ -1,7 +1,8 @@
 name: suivi_direct
 description: Partage en direct d’une sortie (position, messages, photos, alertes).
 publish_to: 'none'
-# Le numéro après + doit toujours augmenter. Garder versionAppli (config.dart) égal.
+# Garder versionAppli (config.dart) égal au numéro avant le +. Le numéro après
+# le + est remplacé par la CI (numéro de compilation, toujours croissant).
 version: 0.2.0+2
 
 environment:
