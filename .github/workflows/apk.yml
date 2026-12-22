@@ -22,7 +22,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # 21 : avec 17, l'analyse Android de la caméra plante (removeLast)
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
