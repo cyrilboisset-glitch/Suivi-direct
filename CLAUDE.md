@@ -46,11 +46,10 @@ Tests (tous passés le 22 déc.) :
   `tests/test-regles.cjs` et `app/test/emulateur_test.dart`).
 
 Dans l'environnement de Claude, Flutter **et** le kit Android s'installent
-(`storage.googleapis.com`, `dl.google.com`) : l'APK se compile sur place. Si
-Maven Central répond 429, passer par
-`https://maven-central.storage-download.googleapis.com/maven2/` (script
-`~/.gradle/init.d`, sans toucher au dépôt). La CI compile aussi les branches
-`ccr-**` sans publier ; seule `main` publie.
+(`storage.googleapis.com`, `dl.google.com`) : l'APK se compile sur place.
+Maven Central répondait 429 (ici et sur GitHub) : `app/ci/miroir.gradle`,
+copié dans `~/.gradle/init.d`, passe par le miroir de Google. La CI compile
+aussi les branches `ccr-**` sans publier ; seule `main` publie.
 
 ## Projet
 

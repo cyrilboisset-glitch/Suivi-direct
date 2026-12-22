@@ -1,0 +1,18 @@
+// Copié dans ~/.gradle/init.d par la CI. Maven Central refuse parfois les
+// machines de compilation (« 429 Too Many Requests ») : on passe par son
+// miroir tenu par Google.
+def miroir = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def rediriger = { depots ->
+  depots.all { d ->
+    if (d instanceof MavenArtifactRepository && d.url.toString().contains('repo.maven.apache.org')) { d.url = miroir }
+  }
+}
+beforeSettings { s ->
+  // En tête de liste : le portail Gradle renvoie sinon vers Maven Central
+  s.pluginManagement.repositories.maven { url = miroir }
+  s.pluginManagement.repositories.google()
+  s.pluginManagement.repositories.gradlePluginPortal()
+  rediriger(s.pluginManagement.repositories)
+  rediriger(s.dependencyResolutionManagement.repositories)
+}
+allprojects { rediriger(buildscript.repositories); rediriger(repositories) }

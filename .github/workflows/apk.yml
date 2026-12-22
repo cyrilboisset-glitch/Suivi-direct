@@ -38,6 +38,7 @@ jobs:
           # Branche aussi la clé de signature fixe (ci/debug.keystore) : chaque
           # nouvelle version s'installe par-dessus l'ancienne
           python3 ci/preparer_android.py 2>&1 | tee -a ../journal-1-preparation.txt
+          mkdir -p ~/.gradle/init.d && cp ci/miroir.gradle ~/.gradle/init.d/
 
       - name: Dépendances
         run: |
