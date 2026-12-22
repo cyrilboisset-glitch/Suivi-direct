@@ -2,7 +2,10 @@
 app/android/
 app/ios/
 app/build/
-app/test/
+app/test/widget_test.dart
+app/test/captures/
+firebase-debug.log
+database-debug.log
 app/.dart_tool/
 app/.flutter-plugins
 app/.flutter-plugins-dependencies

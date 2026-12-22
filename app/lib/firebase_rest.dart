@@ -17,13 +17,25 @@ class ErreurSuivi implements Exception {
 }
 
 class FirebaseRest {
-  FirebaseRest(this._prefs);
+  /// Les adresses ne sont changées que par les tests (émulateur Firebase).
+  FirebaseRest(
+    this._prefs, {
+    this.base = urlBase,
+    this.identite = 'https://identitytoolkit.googleapis.com',
+    this.jetons = 'https://securetoken.googleapis.com',
+    this.parametres = const {},
+  });
 
   final SharedPreferences _prefs;
+  final String base;
+  final String identite;
+  final String jetons;
+  final Map<String, String> parametres;
   final http.Client _client = http.Client();
 
   String? _jeton;
   DateTime _expiration = DateTime.fromMillisecondsSinceEpoch(0);
+  Future<void>? _connexion;
 
   /// Identifiant anonyme du téléphone (propriétaire du suivi).
   String? get uid => _prefs.getString('uid');
@@ -33,19 +45,20 @@ class FirebaseRest {
   Future<String> jeton() async {
     final actuel = _jeton;
     if (actuel != null && DateTime.now().isBefore(_expiration)) return actuel;
-    final renouvellement = _prefs.getString('refreshToken');
-    if (renouvellement == null) {
-      await _inscrireAnonyme();
-    } else {
-      await _renouveler(renouvellement);
-    }
+    // Positions et photos partent en même temps : une seule connexion à la fois
+    await (_connexion ??= _connecter().whenComplete(() => _connexion = null));
     return _jeton!;
+  }
+
+  Future<void> _connecter() {
+    final renouvellement = _prefs.getString('refreshToken');
+    return renouvellement == null ? _inscrireAnonyme() : _renouveler(renouvellement);
   }
 
   Future<void> _inscrireAnonyme() async {
     final rep = await _client
         .post(
-          Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$cleApiFirebase'),
+          Uri.parse('$identite/v1/accounts:signUp?key=$cleApiFirebase'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'returnSecureToken': true}),
         )
@@ -63,7 +76,7 @@ class FirebaseRest {
   Future<void> _renouveler(String renouvellement) async {
     final rep = await _client
         .post(
-          Uri.parse('https://securetoken.googleapis.com/v1/token?key=$cleApiFirebase'),
+          Uri.parse('$jetons/v1/token?key=$cleApiFirebase'),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: {'grant_type': 'refresh_token', 'refresh_token': renouvellement},
         )
@@ -86,16 +99,16 @@ class FirebaseRest {
 
   /// Requête sur la base : `methode` = PUT, PATCH ou DELETE ;
   /// `chemin` sans « .json », par exemple « suivis/abc ».
-  Future<void> envoyer(String methode, String chemin, Object? corps) async {
+  Future<void> envoyer(String methode, String chemin, Object? corps, {Duration delai = delaiReseau}) async {
     for (var essai = 0; essai < 2; essai++) {
-      final uri = Uri.parse('$urlBase/$chemin.json?auth=${await jeton()}');
+      final uri = Uri.parse('$base/$chemin.json').replace(queryParameters: {...parametres, 'auth': await jeton()});
       final requete = http.Request(methode, uri);
       if (corps != null) {
         requete.headers['Content-Type'] = 'application/json';
         requete.body = jsonEncode(corps);
       }
-      final flux = await _client.send(requete).timeout(delaiReseau);
-      final rep = await http.Response.fromStream(flux).timeout(delaiReseau);
+      final flux = await _client.send(requete).timeout(delai);
+      final rep = await http.Response.fromStream(flux).timeout(delai);
       if (rep.statusCode == 200 || rep.statusCode == 204) return;
       if (rep.statusCode == 401 && essai == 0) {
         _jeton = null; // jeton peut-être expiré : on renouvelle et on réessaie

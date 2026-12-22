@@ -28,7 +28,40 @@
             "$autre": { ".validate": false }
           }
         },
+        "activite": { ".validate": "newData.val() === 'velo' || newData.val() === 'rando' || newData.val() === 'joline'" },
+        "messages": {
+          "$t": {
+            ".validate": "$t.length <= 13 && newData.hasChildren(['type'])",
+            "type": { ".validate": "newData.val() === 'texte' || newData.val() === 'photo' || newData.val() === 'video'" },
+            "texte": { ".validate": "newData.isString() && newData.val().length <= 500" },
+            "la": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+            "lo": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+            "$autre": { ".validate": false }
+          }
+        },
+        "alerte": {
+          ".validate": "newData.hasChildren(['type', 't'])",
+          "type": { ".validate": "newData.val() === 'chute' || newData.val() === 'panne'" },
+          "t": { ".validate": "newData.isNumber()" },
+          "fin": { ".validate": "newData.isNumber()" },
+          "auto": { ".validate": "newData.isBoolean()" },
+          "la": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+          "lo": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "$autre": { ".validate": false }
+        },
         "$autre": { ".validate": false }
+      }
+    },
+    "medias": {
+      "$canal": {
+        ".write": "auth != null && root.child('suivis').child($canal).child('proprietaire').val() === auth.uid",
+        "$id": {
+          ".read": "$canal.length >= 20",
+          ".validate": "$id.length <= 13 && newData.hasChildren(['mime', 'd'])",
+          "mime": { ".validate": "newData.val() === 'image/jpeg' || newData.val() === 'video/mp4'" },
+          "d": { ".validate": "newData.isString() && newData.val().length <= 10000000" },
+          "$autre": { ".validate": false }
+        }
       }
     }
   }

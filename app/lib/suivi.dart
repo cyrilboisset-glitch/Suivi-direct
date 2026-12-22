@@ -1,21 +1,44 @@
 // Le suivi en direct : lit le GPS en arrière-plan (service de premier plan
 // Android, avec notification) et envoie chaque position à Firebase.
 // Les positions non envoyées (pas de réseau) restent en attente et partent
-// toutes ensemble au prochain envoi réussi.
+// toutes ensemble au prochain envoi réussi. Les messages, photos et vidéos
+// attendent aussi, et partent un par un.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'activite.dart';
 import 'config.dart';
 import 'firebase_rest.dart';
 
 enum EtatSuivi { arrete, demarrage, actif }
 
+/// Message, photo ou vidéo pas encore arrivé dans la base.
+class MessageEnAttente {
+  MessageEnAttente({required this.t, required this.type, this.texte, this.la, this.lo, this.octets});
+
+  final int t;
+  final String type; // texte, photo ou video
+  final String? texte;
+  final double? la;
+  final double? lo;
+  final Uint8List? octets;
+
+  String get mime => type == 'video' ? 'video/mp4' : 'image/jpeg';
+
+  Map<String, Object> get fiche => {
+        'type': type,
+        if (texte != null && texte!.isNotEmpty) 'texte': texte!,
+        if (la != null && lo != null) ...{'la': la!, 'lo': lo!},
+      };
+}
+
 class Suivi extends ChangeNotifier {
-  Suivi(this._prefs) : _firebase = FirebaseRest(_prefs);
+  Suivi(this._prefs, {FirebaseRest? firebase}) : _firebase = firebase ?? FirebaseRest(_prefs);
 
   final SharedPreferences _prefs;
   final FirebaseRest _firebase;
@@ -30,11 +53,26 @@ class Suivi extends ChangeNotifier {
 
   int get pointsEnAttente => _attente.keys.where((k) => k.startsWith('points/')).length;
 
+  int get messagesEnAttente => _messages.length;
+  int messagesEnvoyes = 0;
+
+  Activite get activite => Activite.depuisCode(_prefs.getString('activite'));
+  set activite(Activite a) {
+    if (etat != EtatSuivi.arrete) return;
+    _prefs.setString('activite', a.code);
+    notifyListeners();
+  }
+
   StreamSubscription<Position>? _abonnement;
   Timer? _minuterieFin;
   final Map<String, Object> _attente = {}; // chemin -> valeur, envoyés en un seul PATCH
   bool _envoiEnCours = false;
   Position? _repereDistance;
+  final List<MessageEnAttente> _messages = [];
+  bool _envoiMessagesEnCours = false;
+  Timer? _reessai;
+  Map<String, Object>? _alerte;
+  int _dernierIdentifiant = 0;
 
   // ---- Lien permanent ------------------------------------------------------
 
@@ -66,6 +104,12 @@ class Suivi extends ChangeNotifier {
     notifyListeners();
     if (ancien != null) {
       try {
+        // Les médias d'abord : le droit de les effacer vient du suivi
+        await _firebase.envoyer('DELETE', 'medias/$ancien', null);
+      } catch (_) {
+        // Pas grave : on efface quand même le suivi
+      }
+      try {
         await _firebase.envoyer('DELETE', 'suivis/$ancien', null);
       } catch (_) {
         // Pas grave : l'ancien suivi restera simplement figé
@@ -90,8 +134,19 @@ class Suivi extends ChangeNotifier {
         // 401 : ce lien appartient à un autre identifiant (appli
         // réinstallée…). On en crée un nouveau.
         if (e.code != 401) rethrow;
+        final ancien = canal;
         await _prefs.setString('canal', _nouveauCanal());
-        await _ouvrirSuivi(maintenant);
+        try {
+          await _ouvrirSuivi(maintenant);
+        } catch (autre) {
+          // Le nouveau lien ne marche pas mieux : on garde l'ancien
+          await _prefs.setString('canal', ancien);
+          if (autre is ErreurSuivi && autre.code == 401) {
+            throw const ErreurSuivi(
+                'Firebase refuse l\'envoi : les nouvelles règles de la base sont-elles publiées ?');
+          }
+          rethrow;
+        }
         info = 'Le lien a changé : renvoie le nouveau lien.';
       }
       debut = maintenant;
@@ -100,6 +155,14 @@ class Suivi extends ChangeNotifier {
       dernierEnvoi = null;
       _repereDistance = null;
       _attente.clear();
+      _messages.clear();
+      messagesEnvoyes = 0;
+      _alerte = null;
+      _reessai?.cancel();
+      _reessai = Timer.periodic(intervalleReessai, (_) {
+        unawaited(_vider());
+        unawaited(_viderMessages());
+      });
       _abonnement = Geolocator.getPositionStream(locationSettings: _reglagesGps()).listen(
         _surPosition,
         onError: (Object e) {
@@ -124,7 +187,14 @@ class Suivi extends ChangeNotifier {
       'debut': maintenant.millisecondsSinceEpoch,
       'maj': maintenant.millisecondsSinceEpoch,
       'distanceM': 0,
+      'activite': activite.code,
     });
+    // Photos et vidéos de la sortie précédente
+    try {
+      await _firebase.envoyer('DELETE', 'medias/$canal', null);
+    } catch (_) {
+      // Pas grave : elles ne sont plus affichées, on réessaiera la prochaine fois
+    }
   }
 
   Future<void> arreter({bool automatique = false}) async {
@@ -148,6 +218,102 @@ class Suivi extends ChangeNotifier {
       erreur = "La fin de sortie n'a pas pu être envoyée (pas de réseau ?).";
       notifyListeners();
     }
+  }
+
+  // ---- Messages, photos, vidéos -------------------------------------------------
+
+  /// Ajoute un message à la position actuelle et l'envoie dès que possible.
+  /// [type] : texte, photo ou video. Renvoie un texte d'erreur, ou null.
+  String? envoyerMessage(String type, {String? texte, Uint8List? octets}) {
+    if (etat != EtatSuivi.actif) return 'Démarre d\'abord le suivi.';
+    if (octets != null && octets.length > tailleMaxMediaOctets) {
+      return 'Fichier trop lourd (${(octets.length / 1000000).toStringAsFixed(1)} Mo).';
+    }
+    var legende = texte?.trim();
+    if (legende != null && legende.length > longueurMaxMessage) {
+      legende = legende.substring(0, longueurMaxMessage);
+    }
+    final p = derniere;
+    _messages.add(MessageEnAttente(
+      t: _identifiant(),
+      type: type,
+      texte: legende,
+      la: p == null ? null : _arrondi(p.latitude, 6),
+      lo: p == null ? null : _arrondi(p.longitude, 6),
+      octets: octets,
+    ));
+    notifyListeners();
+    unawaited(_viderMessages());
+    return null;
+  }
+
+  /// L'heure en millisecondes, jamais deux fois la même.
+  int _identifiant() {
+    final t = DateTime.now().millisecondsSinceEpoch;
+    return _dernierIdentifiant = max(t, _dernierIdentifiant + 1);
+  }
+
+  Future<void> _viderMessages() async {
+    if (_envoiMessagesEnCours || _messages.isEmpty) return;
+    _envoiMessagesEnCours = true;
+    final sortie = debut;
+    try {
+      while (_messages.isNotEmpty && debut == sortie) {
+        final m = _messages.first;
+        // Hors du « try » : un refus de connexion ne doit pas faire jeter le message
+        await _firebase.jeton();
+        try {
+          // Le fichier avant sa fiche : la page ne voit jamais une photo absente
+          final octets = m.octets;
+          if (octets != null) {
+            await _firebase.envoyer('PUT', 'medias/$canal/${m.t}', {'mime': m.mime, 'd': base64Encode(octets)},
+                delai: delaiEnvoiMedia);
+          }
+          await _firebase.envoyer('PATCH', 'suivis/$canal', {'messages/${m.t}': m.fiche});
+          messagesEnvoyes++;
+        } on ErreurSuivi catch (e) {
+          if (e.code != 400 && e.code != 413) rethrow;
+          erreur = 'Un message a été refusé par Firebase (${e.code}).';
+        }
+        // La liste a pu être vidée par une nouvelle sortie pendant l'envoi
+        _messages.remove(m);
+        notifyListeners();
+      }
+    } catch (e) {
+      erreur = 'Message en attente (réseau ?) : ${e is ErreurSuivi ? e.message : e}';
+      notifyListeners();
+    } finally {
+      _envoiMessagesEnCours = false;
+    }
+  }
+
+  // ---- Alerte (affichée par la page de suivi) -----------------------------------
+
+  /// [type] : chute ou panne.
+  void signalerAlerte(String type, {required bool automatique}) {
+    final p = derniere;
+    _envoyerAlerte({
+      'type': type,
+      't': DateTime.now().millisecondsSinceEpoch,
+      'auto': automatique,
+      if (p != null) ...{'la': _arrondi(p.latitude, 6), 'lo': _arrondi(p.longitude, 6)},
+    });
+  }
+
+  void terminerAlerte() {
+    final a = _alerte;
+    if (a == null) return;
+    _envoyerAlerte({...a, 'fin': DateTime.now().millisecondsSinceEpoch});
+  }
+
+  /// L'alerte a-t-elle quitté le téléphone ?
+  bool get alerteEnAttente => _attente.containsKey('alerte');
+
+  void _envoyerAlerte(Map<String, Object> alerte) {
+    _alerte = alerte;
+    _attente['alerte'] = alerte;
+    notifyListeners();
+    unawaited(_vider());
   }
 
   // ---- GPS --------------------------------------------------------------------------
@@ -256,6 +422,7 @@ class Suivi extends ChangeNotifier {
   void dispose() {
     _abonnement?.cancel();
     _minuterieFin?.cancel();
+    _reessai?.cancel();
     super.dispose();
   }
 }

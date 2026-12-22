@@ -2,7 +2,8 @@ name: Compiler l'APK
 
 on:
   push:
-    branches: [main]
+    # Les branches « ccr-… » sont compilées pour vérification, sans publication
+    branches: [main, 'ccr-**']
     paths: ['app/**', '.github/workflows/apk.yml']
   workflow_dispatch:
 
@@ -33,27 +34,34 @@ jobs:
           set -o pipefail
           flutter --version 2>&1 | tee ../journal-1-preparation.txt
           flutter create --org fr.cyril --project-name suivi_direct --platforms android . 2>&1 | tee -a ../journal-1-preparation.txt
-          rm -rf test
+          rm -f test/widget_test.dart
+          # Branche aussi la clé de signature fixe (ci/debug.keystore) : chaque
+          # nouvelle version s'installe par-dessus l'ancienne
           python3 ci/preparer_android.py 2>&1 | tee -a ../journal-1-preparation.txt
-          # Clé de signature fixe : chaque nouvelle version s'installe par-dessus l'ancienne
-          mkdir -p ~/.android
-          cp ci/debug.keystore ~/.android/debug.keystore
 
       - name: Dépendances
         run: |
           set -o pipefail
           flutter pub get 2>&1 | tee ../journal-2-dependances.txt
 
-      - name: Analyse du code
+      - name: Analyse et tests
         run: |
           set -o pipefail
           flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee ../journal-3-analyse.txt
+          flutter test 2>&1 | tee -a ../journal-3-analyse.txt
 
       - name: Compilation
         run: |
           set -o pipefail
           flutter build apk --release 2>&1 | tee ../journal-4-compilation.txt
           cp build/app/outputs/flutter-apk/app-release.apk ../suivi-direct.apk
+          # Vérifie que l'APK est bien signé avec la clé fixe du dépôt
+          attendu=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep -m1 'SHA256:' | sed 's/.*SHA256: //')
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          obtenu=$("$apksigner" verify --print-certs ../suivi-direct.apk | grep -m1 'SHA-256 digest' | sed 's/.*: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          echo "Clé attendue : $attendu" | tee -a ../journal-4-compilation.txt
+          echo "Clé de l'APK : $obtenu" | tee -a ../journal-4-compilation.txt
+          [ "$attendu" = "$obtenu" ] || { echo "APK signé avec une autre clé !" | tee -a ../journal-4-compilation.txt; exit 1; }
 
       # En cas d'échec, la fin des journaux devient une « annotation »,
       # lisible sans connexion (permet de corriger à distance).
@@ -68,6 +76,7 @@ jobs:
           done
 
       - name: Publier l'APK
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}

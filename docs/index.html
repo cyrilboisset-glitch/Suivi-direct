@@ -15,14 +15,34 @@
 <body>
   <div id="carte" aria-label="Carte de la position en direct"></div>
 
-  <header class="haut">
-    <span id="statut" class="statut"><span class="point" aria-hidden="true"></span><span id="statut-texte">Connexion…</span></span>
-    <button id="btn-centrer" class="btn-rond" type="button" aria-label="Recentrer sur la position" hidden>
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-    </button>
-  </header>
+  <div class="entete">
+    <section id="alerte" class="alerte" role="alert" hidden>
+      <p id="alerte-titre" class="alerte-titre"></p>
+      <p id="alerte-detail" class="alerte-detail"></p>
+      <div class="alerte-boutons">
+        <button id="alerte-voir" type="button">Voir sur la carte</button>
+        <a id="alerte-itineraire" target="_blank" rel="noopener">Itinéraire</a>
+        <button id="alerte-vu" type="button">J'ai vu</button>
+      </div>
+    </section>
+
+    <header class="haut">
+      <span id="statut" class="statut"><span class="point" aria-hidden="true"></span><span id="statut-texte">Connexion…</span></span>
+      <span class="actions">
+        <button id="btn-messages" class="btn-rond" type="button" aria-label="Messages et photos" hidden>
+          <span aria-hidden="true">💬</span><span id="nb-messages" class="badge"></span>
+        </button>
+        <button id="btn-centrer" class="btn-rond" type="button" aria-label="Recentrer sur la position" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </span>
+    </header>
+
+    <button id="nouveau" class="nouveau" type="button" hidden></button>
+  </div>
 
   <section class="panneau" aria-live="polite">
+    <p id="activite" class="activite" hidden></p>
     <p id="message" class="message" hidden></p>
     <div id="chiffres" class="chiffres" hidden>
       <div class="chiffre"><span id="v-distance" class="valeur">–</span><span class="nom">km parcourus</span></div>
@@ -31,6 +51,19 @@
       <div class="chiffre"><span id="v-moyenne" class="valeur">–</span><span class="nom">km/h de moyenne</span></div>
     </div>
     <p id="maj" class="maj"></p>
+    <button id="btn-son" class="btn-son" type="button" hidden>🔔 Activer le son des alertes</button>
   </section>
+
+  <dialog id="liste" class="fiche" aria-labelledby="liste-titre">
+    <header><h2 id="liste-titre">Messages et photos</h2><form method="dialog"><button aria-label="Fermer">✕</button></form></header>
+    <ul id="liste-messages"></ul>
+  </dialog>
+
+  <dialog id="fiche" class="fiche" aria-labelledby="fiche-titre">
+    <header><h2 id="fiche-titre"></h2><form method="dialog"><button aria-label="Fermer">✕</button></form></header>
+    <div id="fiche-media"></div>
+    <p id="fiche-texte"></p>
+    <a id="fiche-telecharger" class="telecharger" hidden>Enregistrer sur mon appareil</a>
+  </dialog>
 </body>
 </html>

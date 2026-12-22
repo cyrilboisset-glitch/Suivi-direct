@@ -48,12 +48,31 @@ function scenario(mode) {
     points,
   };
   if (mode === 'termine') noeud.fin = dernierT + 30000;
+  const lieu = (i) => ({ ...points[cles[i]] });
+  if (mode === 'messages') {
+    noeud.activite = 'joline';
+    noeud.messages = {
+      [cles[100]]: { type: 'texte', texte: 'Pause <b>goûter</b>', ...lieu(100) },
+      [cles[200]]: { type: 'photo', texte: 'Le lac', ...lieu(200) },
+      [cles[300]]: { type: 'video', ...lieu(300) },
+    };
+  }
+  if (mode === 'alerte' || mode === 'alerte-finie') {
+    noeud.activite = 'velo';
+    noeud.alerte = { type: 'chute', auto: true, t: dernierT - 60000, ...lieu(390) };
+    if (mode === 'alerte-finie') noeud.alerte.fin = dernierT;
+  }
   // « patch » multi-chemins, comme celui qu'envoie l'appli
   const t2 = dernierT + 10000;
   const suivant = { la: der.la - 0.001, lo: der.lo - 0.001 };
   const patch = { dernier: { ...suivant, t: t2, v: 8.0, p: 5, al: 415 }, [`points/${t2}`]: suivant, distanceM: 12080, maj: t2 };
   let flux = `event: put\ndata: ${JSON.stringify({ path: '/', data: mode === 'vide' ? null : noeud })}\n\n`;
   if (mode === 'direct') flux += `event: patch\ndata: ${JSON.stringify({ path: '/', data: patch })}\n\n`;
+  if (mode === 'messages') {
+    // Un message qui arrive pendant que la page est ouverte
+    const nouveau = { [`messages/${t2}`]: { type: 'texte', texte: 'On rentre', ...suivant } };
+    flux += `event: patch\ndata: ${JSON.stringify({ path: '/', data: nouveau })}\n\n`;
+  }
   if (mode === 'annule') flux = 'event: cancel\ndata: null\n\n';
   return flux;
 }
@@ -62,14 +81,31 @@ function scenario(mode) {
   const srv = await serveur();
   const base = `http://127.0.0.1:${srv.address().port}/`;
   const browser = await chromium.launch();
-  for (const mode of ['direct', 'faible', 'termine', 'vide', 'annule', 'sans-canal']) {
+  // Image d'essai fabriquée par le navigateur
+  const atelier = await browser.newPage();
+  const jpeg = await atelier.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 420;
+    const g = c.getContext('2d');
+    g.fillStyle = '#8ec5ea'; g.fillRect(0, 0, 640, 420);
+    g.fillStyle = '#3f7d4a'; g.fillRect(0, 260, 640, 160);
+    return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+  });
+  await atelier.close();
+
+  for (const mode of ['direct', 'faible', 'termine', 'vide', 'annule', 'sans-canal', 'messages', 'alerte', 'alerte-finie']) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: 'Europe/Paris', locale: 'fr-FR' });
     const erreurs = [];
     page.on('pageerror', (e) => erreurs.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) erreurs.push(m.text()); });
     const flux = scenario(mode);
     let urlDemandee = '';
+    const mediasDemandes = [];
     await page.route('**/*firebasedatabase.app/**', (route) => {
+      if (route.request().url().includes('/medias/')) {
+        mediasDemandes.push(route.request().url());
+        return route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ mime: 'image/jpeg', d: jpeg }) });
+      }
       urlDemandee = route.request().url();
       route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' }, body: flux });
     });
@@ -103,6 +139,47 @@ function scenario(mode) {
     if (mode === 'termine') {
       verif('statut terminé', statut.startsWith('Sortie terminée à'), statut);
       await page.screenshot({ path: path.join(CAPTURES, 'page-termine.png') });
+    }
+    if (mode === 'messages') {
+      verif('activité affichée', (await page.textContent('#activite')) === '🚶 Balade de Joline');
+      verif('marqueur avec activité', (await page.textContent('.marqueur-cycliste')) === '🚶');
+      verif('4 messages sur la carte', (await page.locator('.marqueur-message').count()) === 4);
+      verif('compteur de messages', (await page.textContent('#nb-messages')) === '4');
+      verif('aucun fichier chargé avant ouverture', mediasDemandes.length === 0);
+      verif('nouveau message signalé', (await page.textContent('#nouveau')).includes('On rentre'));
+      await page.screenshot({ path: path.join(CAPTURES, 'page-messages.png') });
+      await page.click('#btn-messages');
+      verif('liste des messages', (await page.locator('#liste-messages li').count()) === 4);
+      await page.click('#liste-messages >> text=Le lac');
+      await page.waitForSelector('#fiche-media img');
+      await page.waitForFunction(() => document.querySelector('#fiche-media img').naturalWidth === 640);
+      verif('photo affichée', true);
+      verif('bonne adresse du fichier', mediasDemandes[0].includes(`/medias/${CANAL}/`), mediasDemandes[0]);
+      verif('enregistrement proposé', (await page.getAttribute('#fiche-telecharger', 'download')).endsWith('.jpg'));
+      await page.screenshot({ path: path.join(CAPTURES, 'page-photo.png') });
+      await page.click('#fiche header button');
+      await page.click('#btn-messages');
+      await page.click('#liste-messages >> text=Pause');
+      verif('texte jamais interprété comme du HTML', (await page.textContent('#fiche-texte')) === 'Pause <b>goûter</b>' && (await page.locator('#fiche-texte b').count()) === 0);
+      await page.click('#fiche header button');
+    }
+    if (mode === 'alerte') {
+      verif('bandeau d\'alerte', await page.isVisible('#alerte'));
+      verif('titre chute', (await page.textContent('#alerte-titre')) === '🆘 Chute détectée');
+      verif('titre de l\'onglet', (await page.title()).includes('ALERTE'));
+      const lien = await page.getAttribute('#alerte-itineraire', 'href');
+      verif('itinéraire', /destination=4[56]\.\d+,4\.\d+/.test(lien), lien);
+      verif('repère de l\'alerte', (await page.locator('.marqueur-alerte').count()) === 1);
+      await page.screenshot({ path: path.join(CAPTURES, 'page-alerte.png') });
+      await page.click('#alerte-vu');
+      verif('son coupé, alerte toujours affichée', (await page.isVisible('#alerte')) && !(await page.isVisible('#alerte-vu')));
+      await page.click('#alerte-voir');
+    }
+    if (mode === 'alerte-finie') {
+      verif('tout va bien', (await page.textContent('#alerte-titre')) === '✅ Tout va bien');
+      verif('plus de repère rouge', (await page.locator('.marqueur-alerte').count()) === 0);
+      await page.click('#alerte-vu');
+      verif('bandeau fermé', !(await page.isVisible('#alerte')));
     }
     if (mode === 'vide') verif('en attente', statut === 'En attente' && msg.includes('Pas de sortie en cours'));
     if (mode === 'annule') verif('lien invalide', msg.includes("n'est plus valide"));

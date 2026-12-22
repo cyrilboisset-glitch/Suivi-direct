@@ -2,15 +2,55 @@
 
 Contexte pour reprendre le projet. Tout le projet est en français.
 
-## ⚠ Fusion dans Vélo Coach (6 nov. 2026)
+## Deux applis, une page (22 déc. 2026)
 
-L'appli Android est désormais dans le dépôt **Velo-coach** (`app/`),
-qui reprend ce code (Firebase REST, lien permanent) avec le **même
-identifiant Android et la même clé de signature** : l'APK Vélo Coach
-s'installe par-dessus Suivi direct et garde le même lien de suivi.
-**Ce dépôt garde la page de suivi** (`docs/`, GitHub Pages) et les
-règles de la base (`database.rules.json`). Le dossier `app/` d'ici
-n'est plus mis à jour.
+Le 6 nov. l'appli avait été reprise dans **Vélo Coach** (dépôt
+`Velo-coach`), qui s'installe finalement À CÔTÉ de Suivi direct. Le 22 déc.
+Cyril a choisi d'ajouter les nouveautés à **Suivi direct** : le dossier
+`app/` d'ici est de nouveau vivant. Ce dépôt garde aussi la page de suivi
+(`docs/`) et les règles de la base, **utilisées par les deux applis** : ne
+pas casser ce que Vélo Coach écrit (testé dans `tests/test-regles.cjs`).
+
+## Version 0.2.0 (22 déc. 2026)
+
+Choix de Cyril (questions à choix) :
+- trois activités : « Rando avec les filles », « Balade de Joline »,
+  « Sortie vélo » ;
+- messages, photos **et** vidéos, placés sur la trace ;
+- alerte par les trois moyens : SMS automatique, SMS prérempli, page ;
+- boutons d'aide **et** détection automatique de chute.
+
+Choix de Claude `[CHOIX]` : vidéos de 10 s en 480p (sans nouveau compte ni
+carte bancaire), détection de chute activée seulement pour le vélo, comptes
+à rebours de 10 s (bouton) et 30 s (chute), seuils dans
+`app/lib/config.dart` (**jamais essayés en vrai**).
+
+Stockage : fichiers en base64 dans `medias/<canal>/<t>` (Firebase Storage
+exige la formule Blaze ; limite de 10 Mo par chaîne, 1 Go en tout sur
+Spark). La page ne les télécharge qu'à l'ouverture. Effacés au départ
+suivant.
+
+**La version 1 (`apk-1`) était signée avec une clé au hasard** (copier la
+clé dans `~/.android` ne suffisait pas) : pour passer à la 0.2.0, il faut
+désinstaller puis installer, et le lien change. Depuis, `preparer_android.py`
+branche la clé fixe dans Gradle et la CI la vérifie.
+
+Code : `alerte.dart`, `chute.dart`, `activite.dart`, `ecran_camera.dart`,
+`natif.dart` + `ci/MainActivity.kt` (SMS, appel, sonnerie).
+
+Tests (tous passés le 22 déc.) :
+- `flutter test` dans `app/` (logique, écrans ; `CAPTURES=1 … --update-goldens`
+  pour des captures) ;
+- `node tests/test-page.cjs` ;
+- règles et envoi de bout en bout avec l'émulateur Firebase (voir en tête de
+  `tests/test-regles.cjs` et `app/test/emulateur_test.dart`).
+
+Dans l'environnement de Claude, Flutter **et** le kit Android s'installent
+(`storage.googleapis.com`, `dl.google.com`) : l'APK se compile sur place. Si
+Maven Central répond 429, passer par
+`https://maven-central.storage-download.googleapis.com/maven2/` (script
+`~/.gradle/init.d`, sans toucher au dépôt). La CI compile aussi les branches
+`ccr-**` sans publier ; seule `main` publie.
 
 ## Projet
 
@@ -58,8 +98,12 @@ suivis/<canal>/
   debut, fin     ms depuis 1970 (fin absente = en cours)
   maj            ms, dernière écriture
   distanceM      distance cumulée (filtre anti-bruit à l'arrêt)
+  activite       velo | rando | joline (absent : Vélo Coach)
+  messages/<t>   { type: texte|photo|video, texte?, la?, lo? }
+  alerte         { type: chute|panne, t, auto, la?, lo?, fin? }
   dernier        { la, lo, t, v (m/s), p (précision m), al (altitude m) }
   points/<t>     { la, lo }  (t = horodatage ms, 13 chiffres)
+medias/<canal>/<t>  { mime, d (base64) }  (même t que le message)
 ```
 
 Règles : `database.rules.json` (à coller à la main dans la console : pas
@@ -102,16 +146,12 @@ après 16 h ; page : « pas de signal » après 2 min.
 
 ## Prochaines étapes
 
-1. Premier essai chez Cyril (voir ci-dessus), corriger ce qui coince.
-2. Essai sur une vraie sortie, écran éteint, téléphone en poche :
-   vérifier que HyperOS ne coupe pas l'envoi (sinon : réglages batterie,
-   verrouiller l'appli dans les applis récentes).
-3. Envoyer le lien à sa femme.
-4. Plus tard : fusion dans Vélo Coach.
-
-Idée non retenue pour l'instant : le partage de position de Google Maps
-(gratuit, marche écran éteint) a été proposé comme solution immédiate en
-attendant l'appli.
+1. Publier les nouvelles règles dans la console Firebase.
+2. Désinstaller la version 1, installer la 0.2.0, renvoyer le lien.
+3. Essais sur le téléphone : SMS d'essai, photo, vidéo, bouton d'aide,
+   alerte écran éteint (HyperOS peut bloquer le SMS ou les capteurs),
+   détection de chute (poser le téléphone brusquement sur un coussin), et
+   fausses alertes sur chemins cahoteux.
 
 ## Méthode de travail (demandée par Cyril)
 
